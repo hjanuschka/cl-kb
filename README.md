@@ -9,7 +9,22 @@ of in a follow-up patchset.
 Source of truth for the rules:
 `chromium/src/agents/knowledge_base/rules/` (public subset only).
 
-Status: design. See [SPEC.md](./SPEC.md).
+Status: v0.1 working. See [SPEC.md](./SPEC.md) for the full design.
+
+What's in:
+
+- loads the public KB (`agents/knowledge_base/rules/**` + `COMMON_METADATA`)
+- `git diff` modes (upstream, staged, worktree, range)
+- Gerrit CL mode `--cl N [--from PS --to PS]` via REST
+- `--no-checkout`: no chromium clone needed, KB pulled from gitiles,
+  diff/content from Gerrit, cached under `~/.cache/cl-agent-kb/`
+- `@earendil-works/pi-coding-agent` SDK as the LLM driver; one isolated
+  sub-agent `AgentSession` per `(rule, file)` with bounded `--jobs`
+- reuses `~/.pi/` auth; `--model provider/id`, `--list-models`
+- resumable state in `.git/cl-agent-kb/`, `--since PS<N>` diffs findings
+  as `new | still-present | resolved | unchanged`
+- fancy TTY: braille spinner, live progress bar, boxed tables, 256-color
+- token + cost totals, `--usage-per-rule`
 
 ## Quick shape
 

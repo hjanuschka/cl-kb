@@ -1,0 +1,32 @@
+{
+  "name": "@hjanuschka/cl-agent-kb",
+  "version": "0.1.0",
+  "description": "Run the public Chromium Code Review Agent KB against a diff or a Gerrit CL",
+  "type": "module",
+  "bin": {
+    "git-cl-agent-kb": "dist/cli.js"
+  },
+  "files": [
+    "dist/",
+    "README.md",
+    "SPEC.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/cli.js",
+    "test": "node --test --import tsx test/**/*.test.ts"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@earendil-works/pi-coding-agent": "^1.9.0",
+    "minimatch": "^10.0.0",
+    "yaml": "^2.9.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.0"
+  }
+}
