@@ -1,5 +1,13 @@
 # git cl-agent-kb
 
+<p align="center">
+  <img src="docs/demo-cl.gif" alt="audit a Gerrit CL from the terminal" width="100%">
+</p>
+
+<p align="center">
+  <sub>Live asciinema: <a href="https://asciinema.org/a/xPtcq6KkMt7QhlZm">pre-flight audit</a> &middot; <a href="https://asciinema.org/a/8EBzq32E8yztP1Qc">delta vs prior patchset</a></sub>
+</p>
+
 Run the public Chromium Code Review Agent knowledge base against a diff
 or a Gerrit CL, locally, before upload. Surfaces the same
 "Please fix this WARNING reported by Chromium Code Review Agent: ..."
@@ -25,6 +33,16 @@ What's in:
   as `new | still-present | resolved | unchanged`
 - fancy TTY: braille spinner, live progress bar, boxed tables, 256-color
 - token + cost totals, `--usage-per-rule`
+
+## Delta mode
+
+Run it again after you push a new patchset; `--since ps<N>` labels each
+finding `new | still-present | resolved | unchanged`, so a fix is
+proven numerically instead of eyeballed:
+
+<p align="center">
+  <img src="docs/demo-delta.gif" alt="delta mode: resolved vs still-present vs new" width="100%">
+</p>
 
 ## Quick shape
 
