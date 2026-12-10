@@ -1,14 +1,9 @@
-<h1 align="center">git cl-agent-kb</h1>
-
 <p align="center">
-  <strong>Pre-flight the Chromium Code Review Agent on your own CL -- before Gerrit does.</strong>
+  <img src="docs/header.png" alt="git cl-agent-kb" width="100%">
 </p>
 
 <p align="center">
-  <a href="https://github.com/hjanuschka/cl-kb/blob/main/LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-black.svg?style=flat-square"></a>
-  <img alt="Node" src="https://img.shields.io/badge/node-%E2%89%A520-black.svg?style=flat-square">
-  <img alt="SDK" src="https://img.shields.io/badge/built%20with-%40earendil--works%2Fpi--coding--agent-ff2d87?style=flat-square">
-  <a href="https://asciinema.org/a/xPtcq6KkMt7QhlZm"><img alt="asciinema" src="https://img.shields.io/badge/demo-asciinema-5eead4?style=flat-square"></a>
+  <strong>Pre-flight the Chromium Code Review Agent on your own CL -- before Gerrit does.</strong>
 </p>
 
 <p align="center">
