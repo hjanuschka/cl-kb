@@ -143,13 +143,10 @@ async function runWithPrompt(rule: Rule, userPrompt: string, opts: RunOptions): 
     model,
     thinkingLevel: opts.thinkingLevel ?? "off",
     modelRuntime: opts.modelRuntime,
-    systemPrompt: SYSTEM_PREAMBLE,
-    // Disable discovery; keep the context minimal and reproducible.
-    skills: [],
-    extensions: [],
-    contextFiles: [],
-    tools: [],
-  } as Parameters<typeof createAgentSession>[0]);
+    // No tools: each sub-agent is a single-turn JSON classifier, not a
+    // coding agent. Keeps the context minimal and the reply reproducible.
+    noTools: "all",
+  });
 
   let rawText = "";
   try {
@@ -162,7 +159,7 @@ async function runWithPrompt(rule: Rule, userPrompt: string, opts: RunOptions): 
         rawText += event.assistantMessageEvent.delta;
       }
     });
-    await session.prompt(userPrompt);
+    await session.prompt(SYSTEM_PREAMBLE + "\n\n" + userPrompt);
     const stats = sessionStats(session) ?? emptyStats;
     const findings = extractJson(rawText);
     if (!findings) {
@@ -175,13 +172,12 @@ async function runWithPrompt(rule: Rule, userPrompt: string, opts: RunOptions): 
 }
 
 type SessionLike = {
-  getStats?: () => { tokens: { input: number; output: number; cacheRead: number; cacheWrite: number }; cost: number };
-  state?: { tokens?: { input: number; output: number; cacheRead: number; cacheWrite: number }; cost?: number };
+  getSessionStats?: () => { tokens: { input: number; output: number; cacheRead: number; cacheWrite: number }; cost: number };
 };
 
 function sessionStats(session: unknown): SessionStatsLite | undefined {
   const s = session as SessionLike;
-  const maybe = s.getStats?.();
+  const maybe = s.getSessionStats?.();
   if (maybe && maybe.tokens) {
     return {
       input: maybe.tokens.input,
@@ -189,16 +185,6 @@ function sessionStats(session: unknown): SessionStatsLite | undefined {
       cacheRead: maybe.tokens.cacheRead,
       cacheWrite: maybe.tokens.cacheWrite,
       cost: maybe.cost ?? 0,
-    };
-  }
-  const st = s.state;
-  if (st && st.tokens) {
-    return {
-      input: st.tokens.input,
-      output: st.tokens.output,
-      cacheRead: st.tokens.cacheRead,
-      cacheWrite: st.tokens.cacheWrite,
-      cost: st.cost ?? 0,
     };
   }
   return undefined;

@@ -19,15 +19,36 @@ function stripXssi(s: string): string {
   return s.startsWith(")]}'") ? s.replace(/^\)\]\}'\s*\n?/, "") : s;
 }
 
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+// Gitiles returns 429 under even moderate load. Retry with exponential
+// backoff and jitter; honor Retry-After when present.
+async function fetchWithRetry(url: string, maxAttempts = 6): Promise<Response> {
+  let delay = 400;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const r = await fetch(url);
+    if (r.ok) return r;
+    if (r.status === 429 || r.status >= 500) {
+      const retryAfter = Number(r.headers.get("retry-after") ?? "");
+      const wait = (Number.isFinite(retryAfter) && retryAfter > 0)
+        ? retryAfter * 1000
+        : delay + Math.floor(Math.random() * delay);
+      await sleep(wait);
+      delay = Math.min(delay * 2, 8000);
+      continue;
+    }
+    throw new Error(`gitiles ${url}: ${r.status}`);
+  }
+  throw new Error(`gitiles ${url}: exhausted retries`);
+}
+
 async function gitilesJson<T>(suburl: string): Promise<T> {
-  const r = await fetch(`${GITILES_BASE}/${suburl}?format=JSON`);
-  if (!r.ok) throw new Error(`gitiles ${suburl}: ${r.status}`);
+  const r = await fetchWithRetry(`${GITILES_BASE}/${suburl}?format=JSON`);
   return JSON.parse(stripXssi(await r.text())) as T;
 }
 
 async function gitilesText(suburl: string): Promise<string> {
-  const r = await fetch(`${GITILES_BASE}/${suburl}?format=TEXT`);
-  if (!r.ok) throw new Error(`gitiles ${suburl}: ${r.status}`);
+  const r = await fetchWithRetry(`${GITILES_BASE}/${suburl}?format=TEXT`);
   const b64 = await r.text();
   return Buffer.from(b64, "base64").toString("utf8");
 }

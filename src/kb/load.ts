@@ -136,9 +136,11 @@ export async function loadKb(kbDir: string): Promise<Kb> {
       const abs = path.join(dir, e.name);
       const src = await fs.readFile(abs, "utf8");
       const { meta, body } = splitFrontmatter(src);
-      const kbRel = path.relative(path.dirname(kbDir), abs); // agents/knowledge_base/rules/...
-      // The COMMON_METADATA files key rules by `agents/knowledge_base/...`.
-      const metaKey = kbRel;
+      // COMMON_METADATA entries are keyed by the full chromium path
+      // `agents/knowledge_base/rules/...`, regardless of where the KB
+      // tree lives on disk, so reconstruct that from the on-disk path.
+      const relToKb = path.relative(kbDir, abs); // rules/<area>/<rule>.md
+      const metaKey = path.posix.join("agents/knowledge_base", relToKb.split(path.sep).join("/"));
       const triggers = groupByRulePath.get(metaKey) ?? [];
       const slug = path.basename(e.name, ".md");
       const id = typeof meta.name === "string" ? meta.name : slug;
