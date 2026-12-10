@@ -57,6 +57,7 @@ interface Args {
   kbRef: string;
   auth: Auth;
   help: boolean;
+  ai: boolean;
 }
 
 function parseArgs(argv: string[]): Args {
@@ -70,7 +71,7 @@ function parseArgs(argv: string[]): Args {
     jobs: 0, dryRun: false,
     resume: true, retryErrors: true,
     noCheckout: false, kbRef: "refs/heads/main",
-    auth: "gitcookies", help: false,
+    auth: "gitcookies", help: false, ai: false,
   };
   for (let i = 0; i < argv.length; i++) {
     const t = argv[i];
@@ -81,6 +82,7 @@ function parseArgs(argv: string[]): Args {
       return undefined;
     };
     if (t === "--help" || t === "-h") { a.help = true; continue; }
+    if (t === "--ai") { a.ai = true; continue; }
     if (t === "--staged") { a.staged = true; continue; }
     if (t === "--worktree") { a.worktree = true; continue; }
     let v: string | undefined;
@@ -157,6 +159,157 @@ Output:
   --strict-delta                 still-present findings fail the exit code
   --jobs N                       concurrency
   --dry-run                      list (rule, file) pairs, no model calls
+
+Agent-focused docs:
+  --ai                           print a long, machine-friendly guide
+                                 with invariants, recipes, JSON schema,
+                                 exit codes, state-file layout
+`.trim();
+
+// Long form guide aimed at AI agents (Claude Code, pi, etc.) that want
+// to drive this tool programmatically. Dense, example-heavy, no prose
+// fluff. Printed verbatim so an agent can grep it.
+const AI_GUIDE = `
+# cl-agent-kb -- agent guide
+
+## purpose
+
+cl-agent-kb runs the public Chromium Code Review Agent knowledge base
+(agents/knowledge_base/rules/**) against a diff and emits findings in
+the same shape the live Gerrit agent uses. Treat it as a pre-flight
+linter for CLs: run it, parse the JSON, fix the flagged lines, run
+again to confirm "resolved".
+
+## invariants
+
+- one isolated AgentSession per (rule, file) pair. Rule bodies never
+  mix in the model's context.
+- state file keyed by sha256(rule_body) + sha256(new_content) + model
+  id. same inputs -> cached, zero tokens, status "done" or "error".
+- rule_sha changes when the KB updates; file_sha changes when the CL
+  gets a new patchset. either invalidates the cache entry.
+- exit code: 0 on no fatal findings; 1 otherwise. --strict promotes
+  should_fix to fatal; --strict-delta also fails on still-present.
+- the tool never writes to the chromium checkout. KB is read-only,
+  diff is read-only.
+
+## recipes (copy-paste)
+
+### 1. one-liner: check the current branch pre-upload
+
+    git cl-agent-kb --model anthropic/claude-sonnet-5 --json > kb.json
+    jq '.findings[] | {file, line, rule:.ruleId, severity, why}' kb.json
+
+### 2. check a Gerrit CL from an empty directory
+
+    git cl-agent-kb --cl 8735821 --to 7 --no-checkout \\
+      --model anthropic/claude-sonnet-5 --json
+
+### 3. delta after pushing a new patchset (the "did I fix it?" loop)
+
+    # before uploading PS8:
+    git cl-agent-kb --cl 8735821 --to 7 --no-checkout --model <m>
+    # after Gerrit accepts PS8:
+    git cl-agent-kb --cl 8735821 --to 8 --since ps7 --no-checkout --model <m>
+    # findings grouped as new|still-present|resolved|unchanged
+
+### 4. iterate cheaply on one rule
+
+    git cl-agent-kb --cl 8735821 --no-checkout \\
+      --rule 'styleguide/cpp/headers/include-what-you-use' \\
+      --model anthropic/claude-sonnet-5 --jobs 1
+
+### 5. dry-run: see what would be audited, no model calls, no cost
+
+    git cl-agent-kb --cl 8735821 --no-checkout --dry-run
+    # output: "<rule-id>\\t<file>" lines, then "N pair(s) matched"
+
+### 6. force a clean re-run (ignore cache)
+
+    git cl-agent-kb --cl 8735821 --no-checkout --no-resume --model <m>
+
+### 7. use a hand-authored or alternate KB
+
+    # KB layout:  <src>/agents/knowledge_base/rules/<area>/<rule>.md
+    # plus       <src>/agents/knowledge_base/rules/<area>/COMMON_METADATA
+    git cl-agent-kb --cl 8735821 --no-checkout --src /path/to/alt-kb \\
+      --model anthropic/claude-sonnet-5
+
+### 8. list models that the local ~/.pi auth has credentials for
+
+    git cl-agent-kb --list-models
+
+## json output schema
+
+    {
+      "target": "cl:8735821 ps0..ps7" | "local:worktree" | ...,
+      "model":  "anthropic/claude-sonnet-5",
+      "jobs":   8,
+      "wallMs": 3012,
+      "summary": {
+        "rulesRun": 12, "clean": 10, "withFindings": 2,
+        "errors": 0, "cached": 0, "files": 4
+      },
+      "findings": [
+        {
+          "ruleId":   "styleguide/cpp/headers/include-what-you-use",
+          "severity": "must_fix" | "should_fix" | "nit" | "info" | "optional",
+          "file":     "components/foo/bar.cc",
+          "line":     27 | null,
+          "snippet":  "optional short excerpt",
+          "why":      "one sentence citing the rule",
+          "deltaStatus": "new" | "still-present" | "resolved" | "unchanged"
+        }
+      ],
+      "delta": {                   // only when --since is used
+        "since": "ps2",
+        "counts": { "new": 1, "stillPresent": 1, "resolved": 4, "unchanged": 29 }
+      },
+      "usage": {
+        "input": 184220, "output": 6112,
+        "cacheRead": 48900, "cacheWrite": 0, "cost": 0.342
+      },
+      "perRule": [ { "ruleId", "input", "output", "cost", "runs" } ]
+    }
+
+## state file
+
+    <repo>/.git/cl-agent-kb/cl-<N>.json          (in a checkout)
+    <repo>/.git/cl-agent-kb/cl-<N>-ps<K>.json    (snapshot after run)
+    ~/.cache/cl-agent-kb/state/cl-<N>.json       (no-checkout mode)
+
+each entry:
+
+    {
+      "rule_id":   string,
+      "rule_sha":  sha256 of rule body,
+      "file":      repo-relative path, "" for CL-wide rules,
+      "file_sha":  sha256 of file new content,
+      "status":    "done" | "error" | "skipped",
+      "severity":  Severity,
+      "findings":  [{line, snippet, why, severity}],
+      "stats":     {input, output, cacheRead, cacheWrite, cost},
+      "error?":    string
+    }
+
+## recovery / debugging
+
+- "non-json reply": model answered in prose, treated as no-finding and
+  flagged with status=error. Rerun with --no-retry-errors to accept,
+  or --rule <that-id> --jobs 1 --verbose to inspect.
+- 401 from Gerrit: pass --auth none for public CLs.
+- 429 from gitiles during KB fetch: retried automatically with
+  exponential backoff; if it persists, use --src <chromium/src>.
+- model not available: --list-models and pick one that prints.
+
+## cost tips
+
+- --rule to shrink the (rule, file) matrix is the single biggest win.
+- --dry-run first to count pairs. pairs x ~$0.02-0.10 is a rough upper
+  bound per sonnet-5 run.
+- caching works on content. same CL, same model, same rule body =>
+  second run is free except for pairs you changed.
+- --jobs 8 saturates most APIs; raising it rarely helps wall time.
 `.trim();
 
 function fail(msg: string): never {
@@ -213,6 +366,10 @@ async function main() {
   const args = parseArgs(process.argv.slice(2));
   if (args.help) {
     process.stdout.write(HELP + "\n");
+    return;
+  }
+  if (args.ai) {
+    process.stdout.write(AI_GUIDE + "\n");
     return;
   }
 
